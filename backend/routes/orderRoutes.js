@@ -11,6 +11,8 @@ router.get('/check-time-slot', adminController.checkTimeSlotAvailability)
 router.post('/', orderController.createOrder)
 router.get('/', orderController.getOrderList)
 router.get('/:id', orderController.getOrderById)
+router.get('/:id/photos', orderController.getOrderPhotos)
+router.post('/:id/photos', orderController.uploadOrderPhoto)
 router.put('/:id/status', orderController.updateOrderStatus)
 router.post('/:id/cancel', orderController.cancelOrder)
 

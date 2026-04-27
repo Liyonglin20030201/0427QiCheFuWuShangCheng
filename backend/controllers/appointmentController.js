@@ -301,7 +301,8 @@ const createAppointment = async (req, res) => {
       const [countResult] = await connection.execute(
         `SELECT COUNT(*) as count 
          FROM appointments 
-         WHERE service_date = ? AND service_time = ? AND technician_id = ? AND status IN (1, 2, 3)`,
+         WHERE service_date = ? AND service_time = ? AND technician_id = ? AND status IN (1, 2, 3)
+         FOR UPDATE`,
         [service_date, service_time, technician_id]
       )
       bookedCount = countResult[0].count
@@ -309,7 +310,8 @@ const createAppointment = async (req, res) => {
       const [countResult] = await connection.execute(
         `SELECT COUNT(*) as count 
          FROM appointments 
-         WHERE service_date = ? AND service_time = ? AND status IN (1, 2, 3)`,
+         WHERE service_date = ? AND service_time = ? AND status IN (1, 2, 3)
+         FOR UPDATE`,
         [service_date, service_time]
       )
       bookedCount = countResult[0].count
@@ -319,7 +321,7 @@ const createAppointment = async (req, res) => {
       await connection.rollback()
       return res.status(400).json({
         success: false,
-        message: '该时段名额已满，请选择其他时段'
+        message: `该时段名额已满（当前已有${bookedCount}个预约，每个时段最多${maxOrdersPerSlot}个预约），请选择其他时段`
       })
     }
 

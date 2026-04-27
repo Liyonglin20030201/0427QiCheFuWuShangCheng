@@ -37,3 +37,18 @@ export function cancelOrder(id) {
     method: 'post'
   })
 }
+
+export function getOrderPhotos(id) {
+  return request({
+    url: `/orders/${id}/photos`,
+    method: 'get'
+  })
+}
+
+export function uploadOrderPhoto(id, data) {
+  return request({
+    url: `/orders/${id}/photos`,
+    method: 'post',
+    data
+  })
+}

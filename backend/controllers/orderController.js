@@ -90,11 +90,54 @@ const createOrder = async (req, res) => {
 
     let couponDiscount = 0
     let couponId = null
+    const now = new Date()
+
     if (user_coupon_id) {
       const couponResult = await useCoupon(userId, user_coupon_id, totalAmount - pointsDiscount, null, connection)
       if (couponResult.success) {
         couponDiscount = couponResult.discount
         couponId = user_coupon_id
+      }
+    } else {
+      const [userCoupons] = await connection.execute(
+        `SELECT * FROM user_coupons 
+         WHERE user_id = ? AND status = 1 
+         AND valid_start <= ? AND valid_end >= ?`,
+        [userId, now, now]
+      )
+
+      let bestCoupon = null
+      let bestDiscount = 0
+
+      for (const userCoupon of userCoupons) {
+        if (userCoupon.min_spend > 0 && (totalAmount - pointsDiscount) < userCoupon.min_spend) {
+          continue
+        }
+
+        let discount = 0
+        if (userCoupon.discount_type === 1) {
+          discount = userCoupon.discount_amount
+        } else if (userCoupon.discount_type === 2) {
+          discount = (totalAmount - pointsDiscount) * (1 - userCoupon.discount_rate)
+          if (userCoupon.max_discount && discount > userCoupon.max_discount) {
+            discount = userCoupon.max_discount
+          }
+        }
+
+        discount = Math.floor(discount * 100) / 100
+
+        if (discount > bestDiscount) {
+          bestDiscount = discount
+          bestCoupon = userCoupon
+        }
+      }
+
+      if (bestCoupon && bestDiscount > 0) {
+        const couponResult = await useCoupon(userId, bestCoupon.id, totalAmount - pointsDiscount, null, connection)
+        if (couponResult.success) {
+          couponDiscount = couponResult.discount
+          couponId = bestCoupon.id
+        }
       }
     }
 
@@ -404,10 +447,97 @@ const cancelOrder = async (req, res) => {
   }
 }
 
+const getOrderPhotos = async (req, res) => {
+  try {
+    const { id } = req.params
+    const userId = req.user.id
+
+    const [orders] = await db.execute(
+      'SELECT * FROM orders WHERE id = ? AND user_id = ?',
+      [id, userId]
+    )
+
+    if (orders.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: '订单不存在'
+      })
+    }
+
+    const [photos] = await db.execute(
+      'SELECT * FROM order_service_photos WHERE order_id = ? ORDER BY sort_order ASC, created_at ASC',
+      [id]
+    )
+
+    res.json({
+      success: true,
+      data: photos
+    })
+  } catch (error) {
+    console.error('Get order photos error:', error)
+    res.status(500).json({
+      success: false,
+      message: '获取订单照片失败'
+    })
+  }
+}
+
+const uploadOrderPhoto = async (req, res) => {
+  try {
+    const { id } = req.params
+    const userId = req.user.id
+    const { photo_url, description } = req.body
+
+    if (!photo_url) {
+      return res.status(400).json({
+        success: false,
+        message: '请提供照片URL'
+      })
+    }
+
+    const [orders] = await db.execute(
+      'SELECT * FROM orders WHERE id = ? AND user_id = ?',
+      [id, userId]
+    )
+
+    if (orders.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: '订单不存在'
+      })
+    }
+
+    const [result] = await db.execute(
+      `INSERT INTO order_service_photos (
+        order_id, photo_url, description, uploader_type, uploader_id
+      ) VALUES (?, ?, ?, 1, ?)`,
+      [id, photo_url, description || '', userId]
+    )
+
+    res.json({
+      success: true,
+      message: '上传成功',
+      data: {
+        id: result.insertId,
+        photo_url,
+        description
+      }
+    })
+  } catch (error) {
+    console.error('Upload order photo error:', error)
+    res.status(500).json({
+      success: false,
+      message: '上传照片失败'
+    })
+  }
+}
+
 module.exports = {
   createOrder,
   getOrderList,
   getOrderById,
   updateOrderStatus,
-  cancelOrder
+  cancelOrder,
+  getOrderPhotos,
+  uploadOrderPhoto
 }
