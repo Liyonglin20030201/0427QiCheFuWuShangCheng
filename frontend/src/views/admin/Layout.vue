@@ -29,6 +29,10 @@
           <el-icon><User /></el-icon>
           <span>用户管理</span>
         </el-menu-item>
+        <el-menu-item index="/admin/banners">
+          <el-icon><Picture /></el-icon>
+          <span>轮播图管理</span>
+        </el-menu-item>
       </el-menu>
     </el-aside>
     <el-container>
@@ -85,7 +89,8 @@ const currentPageTitle = computed(() => {
     '/admin': '数据概览',
     '/admin/products': '商品管理',
     '/admin/orders': '订单管理',
-    '/admin/users': '用户管理'
+    '/admin/users': '用户管理',
+    '/admin/banners': '轮播图管理'
   }
   return titles[route.path] || '后台管理'
 })

@@ -189,12 +189,13 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useCartStore } from '@/store/cart'
 import { getAddressList, addAddress } from '@/api/user'
 import { createOrder } from '@/api/order'
+import { checkTimeSlotAvailability } from '@/api/admin'
 
 const router = useRouter()
 const cartStore = useCartStore()
@@ -305,9 +306,20 @@ const handleSubmit = async () => {
     return
   }
 
+  const serviceDateTime = `${formatDate(serviceDate.value)} ${serviceTime.value}`
+
+  try {
+    const availabilityRes = await checkTimeSlotAvailability(serviceDateTime)
+    if (!availabilityRes.data.available) {
+      ElMessage.warning(`该时段名额已满！当前已预约 ${availabilityRes.data.current_count}/${availabilityRes.data.max_count}，请选择其他时间`)
+      return
+    }
+  } catch (error) {
+    console.error('检查时段名额失败:', error)
+  }
+
   submitting.value = true
   try {
-    const serviceDateTime = `${formatDate(serviceDate.value)} ${serviceTime.value}`
     const res = await createOrder({
       address_id: selectedAddressId.value,
       service_time: serviceDateTime,

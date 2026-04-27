@@ -91,6 +91,12 @@ const routes = [
         name: 'AdminUsers',
         component: () => import('@/views/admin/Users.vue'),
         meta: { title: '用户管理' }
+      },
+      {
+        path: 'banners',
+        name: 'AdminBanners',
+        component: () => import('@/views/admin/Banner.vue'),
+        meta: { title: '轮播图管理' }
       }
     ]
   }

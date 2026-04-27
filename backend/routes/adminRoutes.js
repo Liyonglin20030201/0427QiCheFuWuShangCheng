@@ -20,4 +20,10 @@ router.get('/users', adminController.getAllUsers)
 router.put('/users/:id', adminController.updateUser)
 router.delete('/users/:id', adminController.deleteUser)
 
+router.get('/banners', adminController.getAllBanners)
+router.post('/banners', adminController.createBanner)
+router.put('/banners/:id', adminController.updateBanner)
+router.delete('/banners/:id', adminController.deleteBanner)
+router.put('/banners/:id/status', adminController.updateBannerStatus)
+
 module.exports = router

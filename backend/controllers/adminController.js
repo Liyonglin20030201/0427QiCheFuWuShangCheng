@@ -560,6 +560,244 @@ const deleteUser = async (req, res) => {
   }
 }
 
+const getAllBanners = async (req, res) => {
+  try {
+    const { page = 1, page_size = 10 } = req.query
+
+    const [countResult] = await db.execute(
+      'SELECT COUNT(*) as total FROM banners'
+    )
+    const total = countResult[0].total
+
+    const offset = (page - 1) * page_size
+    const [banners] = await db.execute(
+      'SELECT * FROM banners ORDER BY sort_order ASC, created_at DESC LIMIT ? OFFSET ?',
+      [parseInt(page_size), offset]
+    )
+
+    res.json({
+      success: true,
+      data: {
+        list: banners,
+        total,
+        page: parseInt(page),
+        page_size: parseInt(page_size)
+      }
+    })
+  } catch (error) {
+    console.error('Get all banners error:', error)
+    res.status(500).json({
+      success: false,
+      message: '获取轮播图列表失败'
+    })
+  }
+}
+
+const createBanner = async (req, res) => {
+  try {
+    const { title, description, image_url, link_url, sort_order, status } = req.body
+
+    if (!image_url) {
+      return res.status(400).json({
+        success: false,
+        message: '请输入图片地址'
+      })
+    }
+
+    const [result] = await db.execute(
+      `INSERT INTO banners (title, description, image_url, link_url, sort_order, status) 
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        title || '',
+        description || '',
+        image_url,
+        link_url || '',
+        sort_order !== undefined ? sort_order : 0,
+        status !== undefined ? status : 1
+      ]
+    )
+
+    res.status(201).json({
+      success: true,
+      message: '添加成功',
+      data: {
+        id: result.insertId
+      }
+    })
+  } catch (error) {
+    console.error('Create banner error:', error)
+    res.status(500).json({
+      success: false,
+      message: '添加轮播图失败'
+    })
+  }
+}
+
+const updateBanner = async (req, res) => {
+  try {
+    const { id } = req.params
+    const { title, description, image_url, link_url, sort_order, status } = req.body
+
+    const updateFields = []
+    const updateValues = []
+
+    if (title !== undefined) {
+      updateFields.push('title = ?')
+      updateValues.push(title)
+    }
+    if (description !== undefined) {
+      updateFields.push('description = ?')
+      updateValues.push(description)
+    }
+    if (image_url !== undefined) {
+      updateFields.push('image_url = ?')
+      updateValues.push(image_url)
+    }
+    if (link_url !== undefined) {
+      updateFields.push('link_url = ?')
+      updateValues.push(link_url)
+    }
+    if (sort_order !== undefined) {
+      updateFields.push('sort_order = ?')
+      updateValues.push(sort_order)
+    }
+    if (status !== undefined) {
+      updateFields.push('status = ?')
+      updateValues.push(status)
+    }
+
+    if (updateFields.length === 0) {
+      return res.json({
+        success: true,
+        message: '没有需要更新的内容'
+      })
+    }
+
+    updateValues.push(id)
+
+    const [result] = await db.execute(
+      `UPDATE banners SET ${updateFields.join(', ')} WHERE id = ?`,
+      updateValues
+    )
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: '轮播图不存在'
+      })
+    }
+
+    res.json({
+      success: true,
+      message: '更新成功'
+    })
+  } catch (error) {
+    console.error('Update banner error:', error)
+    res.status(500).json({
+      success: false,
+      message: '更新轮播图失败'
+    })
+  }
+}
+
+const deleteBanner = async (req, res) => {
+  try {
+    const { id } = req.params
+
+    const [result] = await db.execute(
+      'DELETE FROM banners WHERE id = ?',
+      [id]
+    )
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: '轮播图不存在'
+      })
+    }
+
+    res.json({
+      success: true,
+      message: '删除成功'
+    })
+  } catch (error) {
+    console.error('Delete banner error:', error)
+    res.status(500).json({
+      success: false,
+      message: '删除轮播图失败'
+    })
+  }
+}
+
+const updateBannerStatus = async (req, res) => {
+  try {
+    const { id } = req.params
+    const { status } = req.body
+
+    const [result] = await db.execute(
+      'UPDATE banners SET status = ? WHERE id = ?',
+      [status, id]
+    )
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: '轮播图不存在'
+      })
+    }
+
+    res.json({
+      success: true,
+      message: '状态更新成功'
+    })
+  } catch (error) {
+    console.error('Update banner status error:', error)
+    res.status(500).json({
+      success: false,
+      message: '更新轮播图状态失败'
+    })
+  }
+}
+
+const checkTimeSlotAvailability = async (req, res) => {
+  try {
+    const { service_time } = req.query
+
+    if (!service_time) {
+      return res.status(400).json({
+        success: false,
+        message: '请选择服务时间'
+      })
+    }
+
+    const maxOrdersPerSlot = 3
+
+    const [orders] = await db.execute(
+      'SELECT COUNT(*) as count FROM orders WHERE service_time = ? AND status IN (2, 3)',
+      [service_time]
+    )
+
+    const currentCount = orders[0].count
+    const available = currentCount < maxOrdersPerSlot
+
+    res.json({
+      success: true,
+      data: {
+        available,
+        current_count: currentCount,
+        max_count: maxOrdersPerSlot,
+        remaining: maxOrdersPerSlot - currentCount
+      }
+    })
+  } catch (error) {
+    console.error('Check time slot availability error:', error)
+    res.status(500).json({
+      success: false,
+      message: '检查时段名额失败'
+    })
+  }
+}
+
 module.exports = {
   getDashboardStats,
   getAllProducts,
@@ -571,5 +809,11 @@ module.exports = {
   updateOrder,
   getAllUsers,
   updateUser,
-  deleteUser
+  deleteUser,
+  getAllBanners,
+  createBanner,
+  updateBanner,
+  deleteBanner,
+  updateBannerStatus,
+  checkTimeSlotAvailability
 }

@@ -131,13 +131,24 @@ const currentPage = ref(1)
 const pageSize = ref(12)
 const total = ref(0)
 
-const queryParams = computed(() => ({
-  category_id: selectedCategory.value || undefined,
-  keyword: searchKeyword.value || undefined,
-  sort_by: sortBy.value || undefined,
-  page: currentPage.value,
-  page_size: pageSize.value
-}))
+const queryParams = computed(() => {
+  const params = {
+    page: currentPage.value,
+    page_size: pageSize.value
+  }
+  
+  if (selectedCategory.value) {
+    params.category_id = selectedCategory.value
+  }
+  if (searchKeyword.value && searchKeyword.value.trim()) {
+    params.keyword = searchKeyword.value.trim()
+  }
+  if (sortBy.value) {
+    params.sort_by = sortBy.value
+  }
+  
+  return params
+})
 
 const getCategoryIcon = (name) => {
   const icons = {
