@@ -42,7 +42,7 @@
               <span>我的订单</span>
             </el-button>
             <template v-if="userInfo">
-              <el-dropdown @click>
+              <el-dropdown>
                 <span class="user-name">
                   <el-icon><User /></el-icon>
                   {{ userInfo.username }}
