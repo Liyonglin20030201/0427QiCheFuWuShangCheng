@@ -10,6 +10,9 @@ const productRoutes = require('./routes/productRoutes')
 const cartRoutes = require('./routes/cartRoutes')
 const orderRoutes = require('./routes/orderRoutes')
 const adminRoutes = require('./routes/adminRoutes')
+const appointmentRoutes = require('./routes/appointmentRoutes')
+const pointRoutes = require('./routes/pointRoutes')
+const couponRoutes = require('./routes/couponRoutes')
 
 app.use(cors({
   origin: ['http://localhost:3000', 'http://127.0.0.1:3000'],
@@ -24,6 +27,9 @@ app.use('/api/products', productRoutes)
 app.use('/api/cart', cartRoutes)
 app.use('/api/orders', orderRoutes)
 app.use('/api/admin', adminRoutes)
+app.use('/api/appointments', appointmentRoutes)
+app.use('/api/points', pointRoutes)
+app.use('/api/coupons', couponRoutes)
 
 app.get('/api/health', (req, res) => {
   res.json({

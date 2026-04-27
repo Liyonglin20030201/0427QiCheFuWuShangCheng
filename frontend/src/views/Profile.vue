@@ -173,7 +173,7 @@ import {
   getAddressList,
   addAddress,
   updateAddress,
-  deleteAddress
+  deleteAddress as deleteAddressApi
 } from '@/api/user'
 
 const userStore = useUserStore()
@@ -366,7 +366,7 @@ const deleteAddress = async (id) => {
   }).catch(() => {})
 
   try {
-    await deleteAddress(id)
+    await deleteAddressApi(id)
     ElMessage.success('删除成功')
     loadAddressList()
   } catch (error) {

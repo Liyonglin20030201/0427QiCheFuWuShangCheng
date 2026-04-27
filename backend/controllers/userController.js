@@ -1,24 +1,30 @@
 const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 const db = require('../config/database')
+const { handleNewUserRegistration } = require('./couponController')
 
 const register = async (req, res) => {
+  const connection = await db.getConnection()
   try {
+    await connection.beginTransaction()
+
     const { username, phone, email, password } = req.body
 
     if (!username || !phone || !email || !password) {
+      await connection.rollback()
       return res.status(400).json({
         success: false,
         message: '请填写完整信息'
       })
     }
 
-    const [existingUsers] = await db.execute(
+    const [existingUsers] = await connection.execute(
       'SELECT id FROM users WHERE username = ? OR phone = ? OR email = ?',
       [username, phone, email]
     )
 
     if (existingUsers.length > 0) {
+      await connection.rollback()
       return res.status(400).json({
         success: false,
         message: '用户名、手机号或邮箱已存在'
@@ -27,24 +33,39 @@ const register = async (req, res) => {
 
     const hashedPassword = await bcrypt.hash(password, 10)
 
-    const [result] = await db.execute(
+    const [result] = await connection.execute(
       'INSERT INTO users (username, phone, email, password, nickname) VALUES (?, ?, ?, ?, ?)',
       [username, phone, email, hashedPassword, username]
     )
+
+    const userId = result.insertId
+
+    await connection.execute(
+      `INSERT INTO user_points (user_id, total_points, usable_points, frozen_points) 
+       VALUES (?, 0, 0, 0)`,
+      [userId]
+    )
+
+    await handleNewUserRegistration(userId, connection)
+
+    await connection.commit()
 
     res.status(201).json({
       success: true,
       message: '注册成功',
       data: {
-        userId: result.insertId
+        userId
       }
     })
   } catch (error) {
+    await connection.rollback()
     console.error('Register error:', error)
     res.status(500).json({
       success: false,
       message: '注册失败，请稍后重试'
     })
+  } finally {
+    connection.release()
   }
 }
 

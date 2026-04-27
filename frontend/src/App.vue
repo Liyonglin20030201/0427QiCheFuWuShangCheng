@@ -23,6 +23,14 @@
             </el-input>
           </div>
           <div class="nav-right">
+            <el-button text @click="$router.push('/appointment')">
+              <el-icon><Calendar /></el-icon>
+              <span>预约服务</span>
+            </el-button>
+            <el-button text @click="$router.push('/points')">
+              <el-icon><Wallet /></el-icon>
+              <span>我的积分</span>
+            </el-button>
             <el-button text @click="$router.push('/cart')">
               <el-badge :value="cartCount" class="item">
                 <el-icon><ShoppingCart /></el-icon>

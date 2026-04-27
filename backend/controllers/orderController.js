@@ -1,4 +1,6 @@
 const db = require('../config/database')
+const { usePoints, addPoints, returnPoints } = require('./pointController')
+const { useCoupon, returnCoupon } = require('./couponController')
 
 const generateOrderNo = () => {
   const now = new Date()
@@ -17,7 +19,7 @@ const createOrder = async (req, res) => {
   try {
     await connection.beginTransaction()
 
-    const { address_id, service_time, remark, items } = req.body
+    const { address_id, service_time, remark, items, points_to_use, user_coupon_id } = req.body
     const userId = req.user.id
 
     if (!items || items.length === 0) {
@@ -71,15 +73,55 @@ const createOrder = async (req, res) => {
       }
     })
 
+    let pointsDiscount = 0
+    let pointsUsed = 0
+    if (points_to_use && points_to_use > 0) {
+      const pointsPerYuan = 100
+      const maxPointsByAmount = Math.floor(totalAmount * 0.1 * pointsPerYuan)
+      const maxPointsToUse = Math.min(points_to_use, maxPointsByAmount)
+      if (maxPointsToUse > 0) {
+        const pointsResult = await usePoints(userId, maxPointsToUse, `订单${orderNo}积分抵扣`, 'order', null, connection)
+        if (pointsResult.success) {
+          pointsDiscount = maxPointsToUse / pointsPerYuan
+          pointsUsed = maxPointsToUse
+        }
+      }
+    }
+
+    let couponDiscount = 0
+    let couponId = null
+    if (user_coupon_id) {
+      const couponResult = await useCoupon(userId, user_coupon_id, totalAmount - pointsDiscount, null, connection)
+      if (couponResult.success) {
+        couponDiscount = couponResult.discount
+        couponId = user_coupon_id
+      }
+    }
+
+    const totalDiscount = pointsDiscount + couponDiscount
+    const payAmount = Math.max(0, totalAmount - totalDiscount)
+
     const [orderResult] = await connection.execute(
       `INSERT INTO orders (
         order_no, user_id, total_amount, discount_amount, pay_amount, 
-        status, service_time, address_info, real_name, phone, remark
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [orderNo, userId, totalAmount, 0, totalAmount, 1, service_time, addressInfo, realName, phone, remark]
+        status, service_time, address_info, real_name, phone, remark,
+        points_earned, points_used, points_discount, coupon_id, coupon_discount
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        orderNo, userId, totalAmount, totalDiscount, payAmount, 
+        1, service_time, addressInfo, realName, phone, remark,
+        0, pointsUsed, pointsDiscount, couponId, couponDiscount
+      ]
     )
 
     const orderId = orderResult.insertId
+
+    if (user_coupon_id) {
+      await connection.execute(
+        'UPDATE order_coupon_usage SET order_id = ? WHERE user_coupon_id = ?',
+        [orderId, user_coupon_id]
+      )
+    }
 
     for (const item of items) {
       const product = productMap.get(item.product_id)
@@ -91,6 +133,13 @@ const createOrder = async (req, res) => {
         [orderId, item.product_id, product.name, product.image_url, product.price, item.quantity, product.price * item.quantity]
       )
     }
+
+    await connection.execute(
+      `INSERT INTO order_status_logs (
+        order_id, old_status, new_status, operator_type, operator_id, remark
+      ) VALUES (?, NULL, 1, 1, ?, '创建订单')`,
+      [orderId, userId]
+    )
 
     const cartProductIds = items.map(item => item.product_id)
     await connection.execute(
@@ -105,7 +154,13 @@ const createOrder = async (req, res) => {
       message: '订单创建成功',
       data: {
         id: orderId,
-        order_no: orderNo
+        order_no: orderNo,
+        total_amount: totalAmount,
+        discount_amount: totalDiscount,
+        pay_amount: payAmount,
+        points_used: pointsUsed,
+        points_discount: pointsDiscount,
+        coupon_discount: couponDiscount
       }
     })
   } catch (error) {
@@ -281,16 +336,20 @@ const updateOrderStatus = async (req, res) => {
 }
 
 const cancelOrder = async (req, res) => {
+  const connection = await db.getConnection()
   try {
+    await connection.beginTransaction()
+
     const { id } = req.params
     const userId = req.user.id
 
-    const [orders] = await db.execute(
+    const [orders] = await connection.execute(
       'SELECT * FROM orders WHERE id = ? AND user_id = ?',
       [id, userId]
     )
 
     if (orders.length === 0) {
+      await connection.rollback()
       return res.status(404).json({
         success: false,
         message: '订单不存在'
@@ -298,27 +357,50 @@ const cancelOrder = async (req, res) => {
     }
 
     if (orders[0].status !== 1) {
+      await connection.rollback()
       return res.status(400).json({
         success: false,
         message: '只有待付款的订单可以取消'
       })
     }
 
-    await db.execute(
-      'UPDATE orders SET status = 5 WHERE id = ?',
+    const order = orders[0]
+
+    if (order.points_used > 0) {
+      await returnPoints(userId, order.points_used, `订单${order.order_no}取消，退回积分`, 'order', id, connection)
+    }
+
+    if (order.coupon_id) {
+      await returnCoupon(order.coupon_id, connection)
+    }
+
+    await connection.execute(
+      'UPDATE orders SET status = 5, cancelled_at = NOW() WHERE id = ?',
       [id]
     )
+
+    await connection.execute(
+      `INSERT INTO order_status_logs (
+        order_id, old_status, new_status, operator_type, operator_id, remark
+      ) VALUES (?, 1, 5, 1, ?, '取消订单')`,
+      [id, userId]
+    )
+
+    await connection.commit()
 
     res.json({
       success: true,
       message: '订单已取消'
     })
   } catch (error) {
+    await connection.rollback()
     console.error('Cancel order error:', error)
     res.status(500).json({
       success: false,
       message: '取消订单失败'
     })
+  } finally {
+    connection.release()
   }
 }
 

@@ -27,6 +27,12 @@ const routes = [
     meta: { title: '个人中心', requiresAuth: true }
   },
   {
+    path: '/points',
+    name: 'Points',
+    component: () => import('@/views/Points.vue'),
+    meta: { title: '我的积分', requiresAuth: true }
+  },
+  {
     path: '/products',
     name: 'Products',
     component: () => import('@/views/Products.vue'),
@@ -61,6 +67,24 @@ const routes = [
     name: 'Checkout',
     component: () => import('@/views/Checkout.vue'),
     meta: { title: '确认订单', requiresAuth: true }
+  },
+  {
+    path: '/appointment',
+    name: 'Appointment',
+    component: () => import('@/views/Appointment.vue'),
+    meta: { title: '维修保养预约', requiresAuth: true }
+  },
+  {
+    path: '/my-appointments',
+    name: 'MyAppointments',
+    component: () => import('@/views/MyAppointments.vue'),
+    meta: { title: '我的预约', requiresAuth: true }
+  },
+  {
+    path: '/appointments/:id',
+    name: 'AppointmentDetail',
+    component: () => import('@/views/AppointmentDetail.vue'),
+    meta: { title: '预约详情', requiresAuth: true }
   },
   {
     path: '/admin',
